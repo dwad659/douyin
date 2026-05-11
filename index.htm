@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>抖音热点实时监测</title>
+  <!-- 引入图标与字体 -->
+  <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Tailwind 配置
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: '#fe2c55', // 抖音红
+            darkBg: '#1a1a1a',
+            lightBg: '#f9fafb',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui'],
+          },
+        },
+      }
+    }
+  </script>
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .text-shadow { text-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+      .card-hover { @apply transition-all duration-300 hover:scale-[1.02] hover:shadow-md; }
+      .rank-1 { @apply text-primary font-bold text-lg; }
+      .rank-2 { @apply text-orange-500 font-semibold; }
+      .rank-3 { @apply text-blue-500 font-semibold; }
+    }
+  </style>
+</head>
+<body class="bg-lightBg dark:bg-darkBg text-gray-800 dark:text-gray-200 transition-colors duration-300">
+  <!-- 顶部导航 -->
+  <header class="sticky top-0 z-50 bg-white dark:bg-gray-900 shadow-sm backdrop-blur-sm bg-white/90 dark:bg-gray-900/90">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+      <div class="flex items-center gap-2">
+        <i class="fa-brands fa-tiktok text-primary text-2xl"></i>
+        <h1 class="text-xl font-bold md:text-2xl">抖音热点实时监测</h1>
+      </div>
+      <button id="themeToggle" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800">
+        <i class="fa-solid fa-moon dark:hidden"></i>
+        <i class="fa-solid fa-sun hidden dark:inline-block text-yellow-400"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主内容区 -->
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <!-- 刷新提示 -->
+    <div class="flex justify-between items-center mb-4">
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        数据来源：抖音开放平台 · 自动刷新 <span id="refreshTime" class="font-medium">30s</span>
+      </p>
+      <button id="manualRefresh" class="text-primary flex items-center gap-1 text-sm">
+        <i class="fa-solid fa-rotate-right"></i> 立即刷新
+      </button>
+    </div>
+
+    <!-- 标签切换 -->
+    <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
+      <button data-tab="hot" class="tab-btn active px-4 py-2 rounded-full bg-primary text-white">🔥 热点榜</button>
+      <button data-tab="topic" class="tab-btn px-4 py-2 rounded-full bg-gray-200 dark:bg-gray-700">💬 热门话题</button>
+      <button data-tab="music" class="tab-btn px-4 py-2 rounded-full bg-gray-200 dark:bg-gray-700">🎵 飙升音乐</button>
+    </div>
+
+    <!-- 内容容器 -->
+    <div class="tab-content" id="hotContent">
+      <!-- 热点榜 -->
+      <div id="hotList" class="grid gap-3">
+        <div class="text-center py-10 text-gray-500">加载中...</div>
+      </div>
+    </div>
+
+    <div class="tab-content hidden" id="topicContent">
+      <!-- 热门话题 -->
+      <div id="topicList" class="grid gap-3">
+        <div class="text-center py-10 text-gray-500">点击切换自动加载</div>
+      </div>
+    </div>
+
+    <div class="tab-content hidden" id="musicContent">
+      <!-- 飙升音乐 -->
+      <div id="musicList" class="grid gap-3">
+        <div class="text-center py-10 text-gray-500">点击切换自动加载</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="mt-10 py-6 text-center text-sm text-gray-500 dark:text-gray-400 border-t dark:border-gray-800">
+    <p>抖音热点实时监测 © 仅供学习使用</p>
+  </footer>
+
+  <script>
+    // 主题切换
+    const themeToggle = document.getElementById('themeToggle');
+    themeToggle.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    });
+    // 初始化主题
+    if (localStorage.getItem('theme') === 'dark' || (!localStorage.getItem('theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark');
+    }
+
+    // 标签切换
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        // 样式重置
+        tabBtns.forEach(b => {
+          b.classList.remove('active', 'bg-primary', 'text-white');
+          b.classList.add('bg-gray-200', 'dark:bg-gray-700');
+        });
+        // 激活当前
+        btn.classList.add('active', 'bg-primary', 'text-white');
+        btn.classList.remove('bg-gray-200', 'dark:bg-gray-700');
+        // 切换内容
+        const tab = btn.dataset.tab;
+        tabContents.forEach(c => c.classList.add('hidden'));
+        document.getElementById(`${tab}Content`).classList.remove('hidden');
+        
+        // 切换时加载数据
+        if (tab === 'hot') loadHotData();
+        if (tab === 'topic') loadTopicData();
+        if (tab === 'music') loadMusicData();
+      });
+    });
+
+    // ————————————————————————————————
+    // 核心：抓取抖音公开数据（跨域代理免费可用）
+    // ————————————————————————————————
+    const API_BASE = "https://api.yujn.cn/api/douyin.php?type=";
+
+    // 1. 热点榜
+    async function loadHotData() {
+      const list = document.getElementById('hotList');
+      list.innerHTML = '<div class="text-center py-6">加载中...</div>';
+      try {
+        const res = await fetch(API_BASE + 'hot');
+        const data = await res.json();
+        if (data.code === 200 && data.data) {
+          renderHotList(data.data);
+        } else {
+          list.innerHTML = '<div class="text-center py-6 text-red-500">数据加载失败</div>';
+        }
+      } catch (e) {
+        list.innerHTML = '<div class="text-center py-6 text-red-500">网络异常，请刷新</div>';
+      }
+    }
+
+    // 2. 热门话题
+    async function loadTopicData() {
+      const list = document.getElementById('topicList');
+      list.innerHTML = '<div class="text-center py-6">加载中...</div>';
+      try {
+        const res = await fetch(API_BASE + 'topic');
+        const data = await res.json();
+        if (data.code === 200 && data.data) {
+          renderTopicList(data.data);
+        } else {
+          list.innerHTML = '<div class="text-center py-6 text-red-500">数据加载失败</div>';
+        }
+      } catch (e) {
+        list.innerHTML = '<div class="text-center py-6 text-red-500">网络异常，请刷新</div>';
+      }
+    }
+
+    // 3. 飙升音乐
+    async function loadMusicData() {
+      const list = document.getElementById('musicList');
+      list.innerHTML = '<div class="text-center py-6">加载中...</div>';
+      try {
+        const res = await fetch(API_BASE + 'music');
+        const data = await res.json();
+        if (data.code === 200 && data.data) {
+          renderMusicList(data.data);
+        } else {
+          list.innerHTML = '<div class="text-center py-6 text-red-500">数据加载失败</div>';
+        }
+      } catch (e) {
+        list.innerHTML = '<div class="text-center py-6 text-red-500">网络异常，请刷新</div>';
+      }
+    }
+
+    // 渲染热点榜
+    function renderHotList(data) {
+      const list = document.getElementById('hotList');
+      let html = '';
+      data.forEach((item, index) => {
+        const rank = index + 1;
+        const rankClass = rank <= 3 ? `rank-${rank}` : 'text-gray-600 dark:text-gray-300';
+        html += `
+          <a href="${item.url}" target="_blank" class="flex items-center gap-4 bg-white dark:bg-gray-800 p-3 rounded-lg card-hover">
+            <span class="${rankClass} w-6 text-center">${rank}</span>
+            <div class="flex-1 min-w-0">
+              <p class="truncate font-medium">${item.title}</p>
+              <p class="text-xs text-gray-500 mt-1">热度 ${item.hot}</p>
+            </div>
+            <i class="fa-solid fa-chevron-right text-gray-400 text-xs"></i>
+          </a>
+        `;
+      });
+      list.innerHTML = html;
+    }
+
+    // 渲染话题
+    function renderTopicList(data) {
+      const list = document.getElementById('topicList');
+      let html = '';
+      data.forEach((item, index) => {
+        const rank = index + 1;
+        const rankClass = rank <= 3 ? `rank-${rank}` : 'text-gray-600 dark:text-gray-300';
+        html += `
+          <a href="${item.url}" target="_blank" class="flex items-center gap-4 bg-white dark:bg-gray-800 p-3 rounded-lg card-hover">
+            <span class="${rankClass} w-6 text-center">${rank}</span>
+            <div class="flex-1 min-w-0">
+              <p class="truncate font-medium">${item.title}</p>
+              <p class="text-xs text-gray-500 mt-1">${item.view || item.hot}</p>
+            </div>
+          </a>
+        `;
+      });
+      list.innerHTML = html;
+    }
+
+    // 渲染音乐
+    function renderMusicList(data) {
+      const list = document.getElementById('musicList');
+      let html = '';
+      data.forEach((item, index) => {
+        const rank = index + 1;
+        const rankClass = rank <= 3 ? `rank-${rank}` : 'text-gray-600 dark:text-gray-300';
+        html += `
+          <div class="flex items-center gap-4 bg-white dark:bg-gray-800 p-3 rounded-lg card-hover">
+            <span class="${rankClass} w-6 text-center">${rank}</span>
+            <i class="fa-solid fa-music text-primary"></i>
+            <div class="flex-1 min-w-0">
+              <p class="truncate font-medium">${item.title}</p>
+              <p class="text-xs text-gray-500 mt-1">${item.author}</p>
+            </div>
+          </div>
+        `;
+      });
+      list.innerHTML = html;
+    }
+
+    // 手动刷新
+    document.getElementById('manualRefresh').addEventListener('click', () => {
+      const activeTab = document.querySelector('.tab-btn.active').dataset.tab;
+      if (activeTab === 'hot') loadHotData();
+      if (activeTab === 'topic') loadTopicData();
+      if (activeTab === 'music') loadMusicData();
+    });
+
+    // 自动刷新 30s
+    let refreshCount = 30;
+    const refreshTimeEl = document.getElementById('refreshTime');
+    setInterval(() => {
+      refreshCount--;
+      refreshTimeEl.textContent = refreshCount + 's';
+      if (refreshCount <= 0) {
+        const activeTab = document.querySelector('.tab-btn.active').dataset.tab;
+        if (activeTab === 'hot') loadHotData();
+        if (activeTab === 'topic') loadTopicData();
+        if (activeTab === 'music') loadMusicData();
+        refreshCount = 30;
+      }
+    }, 1000);
+
+    // 初始加载
+    loadHotData();
+  </script>
+</body>
+</html>
